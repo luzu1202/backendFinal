@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {test,before,after} from 'node:test';
+import {createApp} from '../index.js';
+import prisma from '../models/prisma.js';
+let server,base;
+before(async()=>{server=createApp().listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port+'/api';});
+after(async()=>{await new Promise(r=>server.close(r));await prisma.$disconnect();});
+test('Health',async()=>{const r=await fetch(base+'/health');assert.equal(r.status,200);assert.equal((await r.json()).ok,true);});
+test('Catalogo PostgreSQL',async()=>{const r=await fetch(base+'/productos');assert.equal(r.status,200);const rows=await r.json();assert.ok(Array.isArray(rows));assert.ok(rows.length>0);});
+test('Pedidos requieren autenticacion',async()=>{assert.equal((await fetch(base+'/pedidos')).status,401);});
+test('Creacion de productos requiere autenticacion',async()=>{assert.equal((await fetch(base+'/productos',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,401);});
+test('Identificador invalido',async()=>{assert.equal((await fetch(base+'/productos/abc')).status,400);});
+test('Ruta inexistente',async()=>{assert.equal((await fetch(base+'/no-existe')).status,404);});

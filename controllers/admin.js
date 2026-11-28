@@ -1,0 +1,8 @@
+import prisma from '../models/prisma.js';
+import {fail} from '../middleware/security.js';
+import {Prisma} from '../generated/prisma/client.ts';
+const models=Object.keys(Prisma.ModelName).sort();
+const sensitive=/sesion_id|password|hash|token|secreto|secret|clave|identificacion|telefono|email|direccion|cuenta|salario|ip$|user_agent|detalle|notas|referencia|nombre|apellido/i;
+export function tables(req,res){res.json(models);}
+export async function records(req,res){const name=req.params.table;if(!models.includes(name))throw fail(404,'Tabla no disponible');const fields=Prisma[name[0].toUpperCase()+name.slice(1)+'ScalarFieldEnum'];const select=Object.fromEntries(Object.keys(fields||{}).filter(k=>!sensitive.test(k)&&(/_id$|^id$|^activo$|^activa$|^estado$|^creado_en$|^actualizado_en$|^codigo$|^tipo$|^cantidad$|^total$|^precio$|^stock$/.test(k))).map(k=>[k,true]));if(!Object.keys(select).length)return res.json([]);res.json(await prisma[name].findMany({select,take:100}));}
+export async function products(req,res){res.json(await prisma.producto.findMany({orderBy:{producto_id:'asc'}}));}

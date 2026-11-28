@@ -1,0 +1,8 @@
+import jwt from 'jsonwebtoken';
+import prisma from '../models/prisma.js';
+import {validationResult} from 'express-validator';
+export const fail=(status,message)=>Object.assign(new Error(message),{status});
+export function validate(req,res,next){const e=validationResult(req);if(!e.isEmpty())return res.status(400).json({error:'Datos invalidos',details:e.array().map(({path,msg})=>({path,msg}))});next();}
+export async function auth(req,res,next){let claims;try{claims=jwt.verify(req.headers.authorization?.match(/^Bearer (.+)$/)?.[1]||'',process.env.JWT_SECRET,{algorithms:['HS256']});}catch{return next(fail(401,'Token invalido o expirado'));}if(typeof claims!=="object"||typeof claims.sid!=="string"||!Number.isSafeInteger(Number(claims.sub))||Number(claims.sub)<1)throw fail(401,"Token invalido");const session=await prisma.sesion_usuario.findFirst({where:{sesion_id:claims.sid,usuario_id:Number(claims.sub),fin:null,resultado:'EXITO'},include:{usuario:{include:{rol:true}}}});if(!session?.usuario?.activo)throw fail(401,'Sesion invalida');req.user=session.usuario;req.session=session;next();}
+export function admin(req,res,next){if(req.user.rol.nombre!=='SUPER_ADMIN')return next(fail(403,'Acceso denegado'));next();}
+export function errors(err,req,res,next){if(res.headersSent)return next(err);const status=(Number.isInteger(err.status)&&err.status>=400&&err.status<=599?err.status:null)||({P2002:409,P2003:400,P2025:404}[err.code])||500;if(status===500)console.error(err.code||err.name);res.status(status).json({error:status===500?'Error interno':err.status?err.message:'Operacion no disponible'});}

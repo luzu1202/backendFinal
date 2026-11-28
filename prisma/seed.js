@@ -1,0 +1,9 @@
+import 'dotenv/config';
+import pg from 'pg';
+import fs from 'node:fs';
+const sql=fs.readFileSync(new URL('../../bdd/brasa_urbana_erp_render.sql',import.meta.url),'utf8');
+const blocks=new Map([...sql.matchAll(/^COPY public\.(\w+) \(([^\n]+)\) FROM stdin;\r?\n([\s\S]*?)^\\\./gm)].map(m=>[m[1],{cols:m[2].split(', '),rows:m[3].trimEnd().split(/\r?\n/).filter(Boolean)}]));
+const order='modulo rol permiso rol_permiso categoria impuesto producto estado_pedido zona_cobertura unidad_medida bodega caja cargo cuenta_contable categoria_gasto empleado etiqueta grupo_modificador opcion_modificador insumo mesa metodo_pago proveedor rubro_nomina turno combo_componente producto_etiqueta producto_grupo_modificador promocion promocion_dia receta receta_detalle'.split(' ');
+const url=new URL(process.env.DATABASE_URL);url.searchParams.delete('schema');const c=new pg.Client({connectionString:url.href});await c.connect();
+const decode=v=>v==='\\N'?null:v.replace(/\\([btnrfv\\])/g,(_,x)=>({b:'\b',t:'\t',n:'\n',r:'\r',f:'\f',v:'\v','\\':'\\'})[x]);
+try{await c.query('BEGIN');for(const name of order){const b=blocks.get(name);if(!b)throw Error('Missing seed table '+name);for(const line of b.rows){const vals=line.split('\t').map(decode);await c.query('INSERT INTO public.'+name+' ('+b.cols.join(',')+') VALUES ('+vals.map((_,i)=>'$'+(i+1)).join(',')+') ON CONFLICT DO NOTHING',vals);}console.log(name,b.rows.length);}for(const m of sql.matchAll(/^SELECT pg_catalog\.setval\('public\.(\w+)', (\d+), (true|false)\);/gm)){const seq=m[1];const r=await c.query('SELECT last_value,is_called FROM public.'+seq);if(BigInt(r.rows[0].last_value)<BigInt(m[2]))await c.query('SELECT pg_catalog.setval($1::regclass,$2::bigint,$3::boolean)',['public.'+seq,m[2],m[3]]);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{await c.end();}

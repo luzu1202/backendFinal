@@ -1,0 +1,18 @@
+import * as adm from '../controllers/admin.js';
+import {Router} from 'express';
+import {body,param} from 'express-validator';
+import {rateLimit} from 'express-rate-limit';
+import {auth,admin,validate} from '../middleware/security.js';
+import * as a from '../controllers/auth.js';
+import * as p from '../controllers/productos.js';
+import * as o from '../controllers/pedidos.js';
+const r=Router();const limit=rateLimit({windowMs:60000,limit:10,message:{error:'Demasiados intentos'}});
+const email=()=>body('email').isEmail().isLength({max:120}).normalizeEmail({gmail_remove_dots:false,gmail_remove_subaddress:false});
+const pass=()=>body('password').isString().isLength({min:8,max:72}).custom(v=>Buffer.byteLength(v)<=72);
+r.post('/auth/register',limit,email(),pass(),body('nombres').isString().trim().isLength({min:1,max:80}),body('apellidos').isString().trim().isLength({min:1,max:80}),validate,a.register);
+r.post('/auth/login',limit,email(),pass(),validate,a.login);r.get('/auth/me',auth,a.me);r.post('/auth/logout',auth,a.logout);
+const id=param('id').isInt({min:1,max:2147483647});
+const product=(partial)=>{const f=k=>partial?body(k).optional():body(k);return [f('nombre').isString().trim().isLength({min:1,max:100}),body('sku').optional().isString().trim().isLength({min:1,max:20}),f('slug').matches(/^[a-z0-9-]{1,120}$/),f('categoria_id').isInt({min:1}).toInt(),f('impuesto_id').isInt({min:1}).toInt(),f('precio').isFloat({min:0,max:99999999}).toFloat(),body('stock').optional().isInt({min:0,max:2147483647}).toInt(),body('tipo').optional().isIn(['SIMPLE','COMBO']),body('descripcion').optional({nullable:true}).isString().isLength({max:1000}),body('imagen_url').optional({nullable:true}).isString().isLength({max:1000}),...['activo','disponible_web','disponible_local'].map(k=>body(k).optional().isBoolean({strict:true}))];};
+r.get('/catalogos',p.catalogs);r.get('/productos',p.list);r.get('/productos/:id',id,validate,p.one);r.post('/productos',auth,admin,product(false),validate,p.create);r.put('/productos/:id',auth,admin,id,product(true),validate,p.update);r.delete('/productos/:id',auth,admin,id,validate,p.remove);
+r.post('/pedidos',auth,body('tipo_servicio').isIn(['RETIRO','DOMICILIO']),body('items').isArray({min:1,max:50}),body('items.*.producto_id').isInt({min:1}).toInt(),body('items.*.cantidad').isInt({min:1,max:99}).toInt(),body('zona_id').optional().isInt({min:1}).toInt(),body('direccion_entrega').optional().isString().trim().isLength({min:1,max:250}),validate,o.create);r.get('/pedidos/mis-pedidos',auth,o.mine);r.get('/pedidos',auth,admin,o.all);
+r.get('/admin/productos',auth,admin,adm.products); r.get('/admin/tablas',auth,admin,adm.tables); r.get('/admin/tablas/:table',auth,admin,adm.records); export default r;
