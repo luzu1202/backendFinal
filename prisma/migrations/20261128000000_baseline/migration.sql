@@ -5612,4 +5612,5 @@ ALTER TABLE ONLY public.usuario
 -- PostgreSQL database dump complete
 --
 
-
+-- Restore schema lookup for Prisma migration bookkeeping.
+SET search_path TO public;
