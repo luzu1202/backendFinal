@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {test,before,after} from 'node:test';
+import {readFileSync} from 'node:fs';
+import {createApp} from '../index.js';
+import {models} from '../controllers/admin.js';
+import prisma from '../models/prisma.js';
+let server,base;
+before(async()=>{server=createApp().listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port+'/api';});
+after(async()=>{await new Promise(r=>server.close(r));await prisma.$disconnect();});
+test('76 Prisma models match baseline tables',()=>{const sql=readFileSync(new URL('../prisma/migrations/20261128000000_baseline/migration.sql',import.meta.url),'utf8');const tables=[...sql.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(m=>m[1]).sort();assert.equal(models.length,76);assert.deepEqual(models,tables);});
+for(const name of models)test('ERP route '+name+' rejects anonymous access',async()=>{assert.equal((await fetch(base+'/admin/erp/'+name)).status,401);});
