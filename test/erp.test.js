@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {test,before,after} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {createApp} from '../index.js';
 import {models} from '../controllers/admin.js';
 import prisma from '../models/prisma.js';
 let server,base;
 before(async()=>{server=createApp().listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port+'/api';});
 after(async()=>{await new Promise(r=>server.close(r));await prisma.$disconnect();});
-test('76 Prisma models match baseline tables',()=>{const sql=readFileSync(new URL('../prisma/migrations/20261128000000_baseline/migration.sql',import.meta.url),'utf8');const tables=[...sql.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(m=>m[1]).sort();assert.equal(models.length,76);assert.deepEqual(models,tables);});
+test('Prisma models match all migrated tables',()=>{const root=new URL('../prisma/migrations/',import.meta.url);const sql=readdirSync(root,{withFileTypes:true}).filter(x=>x.isDirectory()).map(x=>readFileSync(new URL(x.name+'/migration.sql',root),'utf8')).join('\n');const tables=[...new Set([...sql.matchAll(/^CREATE TABLE (?:public\.)?(\w+)\s*\(/gm)].map(m=>m[1]))].sort();assert.deepEqual([...models,"pedido_invitado","talento_asistencia_auditoria","talento_parametro_nomina","nomina_novedad","nomina_beneficio_empleado","periodo_contable"].sort(),tables);});
 for(const name of models)test('ERP route '+name+' rejects anonymous access',async()=>{assert.equal((await fetch(base+'/admin/erp/'+name)).status,401);});
